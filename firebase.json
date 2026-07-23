@@ -1,0 +1,28 @@
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "spendly-a05aa",
+          "appId": "1:148074435886:android:70c778c44234b2d3f016bf",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "spendly-a05aa",
+          "configurations": {
+            "android": "1:148074435886:android:70c778c44234b2d3f016bf",
+            "ios": "1:148074435886:ios:01351c663c5df3c5f016bf",
+            "macos": "1:148074435886:ios:01351c663c5df3c5f016bf",
+            "web": "1:148074435886:web:618decaf25f241e0f016bf",
+            "windows": "1:148074435886:web:c74fc5c93ae5bceff016bf"
+          }
+        }
+      }
+    }
+  },
+  "storage": {
+    "rules": "storage.rules"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "app": "Spendly",
+  "type": "bill_categories",
+  "categories": [
+    "Groceries",
+    "Food & Dining",
+    "Transportation",
+    "Shopping",
+    "Utilities",
+    "Entertainment",
+    "Healthcare",
+    "Education",
+    "Travel",
+    "Other"
+  ]
+}
