@@ -113,6 +113,50 @@ def detect_rule_based_category(ocr_text: str) -> str | None:
             ),
         ),
         (
+            "Shopping",
+            (
+                "asb",
+                "glamour",
+                "thilakawardhana",
+                "thilakawardhana textiles",
+                "nolimit",
+                "molly",
+                "fashion bug",
+                "odel",
+                "hameedia",
+                "house of fashion",
+                "cool planet",
+                "apparel",
+                "clothing",
+                "garments",
+                "boutique",
+                "fashion",
+                "textiles",
+                "mens wear",
+                "ladies wear",
+                "kids wear",
+                "footwear",
+                "shoes",
+                "trouser",
+                "trousers",
+                "pants",
+                "jeans",
+                "shirt",
+                "shirts",
+                "dress",
+                "dresses",
+                "skirt",
+                "skirts",
+                "blouse",
+                "blouses",
+                "bag",
+                "shopping bag",
+                "customer bag",
+                "carrier bag",
+                "paper bag",
+            ),
+        ),
+        (
             "Fuel",
             (
                 "fuel",
@@ -322,8 +366,11 @@ def classify_item_category(item_name: str) -> str:
         return rule_based
 
     lower = _normalize_text(item_name)
-    if any(keyword in lower for keyword in ["milk", "rice", "bread", "chicken", "egg", "sugar", "tea", "coffee", "soap", "shampoo", "vegetable", "fruit", "bag", "food city", "cargills", "keells", "arpico"]):
+    if any(keyword in lower for keyword in ["milk", "rice", "bread", "chicken", "egg", "sugar", "tea", "coffee", "soap", "shampoo", "vegetable", "fruit", "food city", "cargills", "keells", "arpico"]):
         return "Groceries"
+
+    if any(keyword in lower for keyword in ["asb", "glamour", "thilakawardhana", "nolimit", "molly", "fashion bug", "odel", "hameedia", "house of fashion", "cool planet", "apparel", "clothing", "garments", "boutique", "fashion", "textiles", "mens wear", "ladies wear", "kids wear", "footwear", "shoes", "trouser", "trousers", "pants", "jeans", "shirt", "shirts", "dress", "dresses", "skirt", "skirts", "blouse", "blouses", "bag", "shopping bag", "customer bag", "carrier bag", "paper bag"]):
+        return "Shopping"
 
     model = initialize_gemini()
     if model:

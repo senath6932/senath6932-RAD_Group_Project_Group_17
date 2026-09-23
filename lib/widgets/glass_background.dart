@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
 class GlassBackground extends StatelessWidget {
@@ -15,15 +13,13 @@ class GlassBackground extends StatelessWidget {
         Image.asset(
           'assets/loadscreen.png',
           fit: BoxFit.cover,
+          filterQuality: FilterQuality.low,
         ),
         Container(
           color: Colors.black.withValues(alpha: 0.50),
         ),
-        BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 3, sigmaY: 3),
-          child: Container(
-            color: const Color(0xFF08242A).withValues(alpha: 0.18),
-          ),
+        Container(
+          color: const Color(0xFF08242A).withValues(alpha: 0.18),
         ),
         Positioned.fill(child: child),
       ],

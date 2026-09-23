@@ -524,6 +524,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
           child: Image.network(
             receiptUrl,
             fit: BoxFit.contain,
+            filterQuality: FilterQuality.medium,
             loadingBuilder: (context, child, loadingProgress) {
               if (loadingProgress == null) {
                 return child;

@@ -4,7 +4,7 @@ import 'package:http/http.dart' as http;
 
 class ReceiptApiService {
   // Your Flask Backend URL
-  static const String baseUrl = 'http://10.225.192.153:5000';
+  static const String baseUrl = 'http://10.51.231.153:5000';
 
   Future<Map<String, dynamic>> parseReceipt(String imageUrl) async {
     final response = await http.post(

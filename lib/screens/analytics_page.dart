@@ -13,10 +13,26 @@ import '../models/user_profile.dart';
 import '../utils/app_navigation.dart';
 import 'transaction_detail_page.dart';
 
-class AnalyticsPage extends StatelessWidget {
+class AnalyticsPage extends StatefulWidget {
   const AnalyticsPage({super.key});
 
+  @override
+  State<AnalyticsPage> createState() => _AnalyticsPageState();
+}
+
+class _AnalyticsPageState extends State<AnalyticsPage> {
   static const String defaultCurrency = 'RS.';
+  final ProfileService _profileService = ProfileService();
+  final ExpenseService _expenseService = ExpenseService();
+  late final Stream<UserProfile> _profileStream;
+  late final Stream<List<ExpenseModel>> _expensesStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _profileStream = _profileService.watchProfile().asBroadcastStream();
+    _expensesStream = _expenseService.watchExpenses().asBroadcastStream();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -49,7 +65,7 @@ class AnalyticsPage extends StatelessWidget {
               ),
               Expanded(
                 child: StreamBuilder<UserProfile>(
-                  stream: ProfileService().watchProfile(),
+                  stream: _profileStream,
                   builder:
                       (
                         BuildContext context,
@@ -72,7 +88,7 @@ class AnalyticsPage extends StatelessWidget {
                             UserProfile.defaultMonthlyBudget;
 
                         return StreamBuilder<List<ExpenseModel>>(
-                          stream: ExpenseService().watchExpenses(),
+                          stream: _expensesStream,
                           builder:
                               (
                                 BuildContext context,

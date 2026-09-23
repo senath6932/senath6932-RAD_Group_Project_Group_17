@@ -30,6 +30,9 @@ class CategoryDetailPage extends StatefulWidget {
 class _CategoryDetailPageState extends State<CategoryDetailPage> {
   final ExpenseService _expenseService = ExpenseService();
   final ProfileService _profileService = ProfileService();
+  late final Stream<UserProfile> _profileStream;
+  late final Stream<List<ExpenseModel>> _expensesStream;
+  late final Stream<List<ExpenseModel>> _categoryExpensesStream;
   final TextEditingController _merchantController = TextEditingController();
   final TextEditingController _amountController = TextEditingController();
   final TextEditingController _dateController = TextEditingController();
@@ -41,6 +44,9 @@ class _CategoryDetailPageState extends State<CategoryDetailPage> {
   @override
   void initState() {
     super.initState();
+    _profileStream = _profileService.watchProfile().asBroadcastStream();
+    _expensesStream = _expenseService.watchExpenses().asBroadcastStream();
+    _categoryExpensesStream = _expenseService.getExpensesByCategory(widget.categoryName).asBroadcastStream();
     final currentYear = DateTime.now().year;
     _years = List<int>.generate(8, (index) => currentYear - 3 + index);
     _selectedYear = currentYear;
@@ -114,12 +120,12 @@ class _CategoryDetailPageState extends State<CategoryDetailPage> {
               ),
               Expanded(
                 child: StreamBuilder<UserProfile>(
-                  stream: _profileService.watchProfile(),
+                  stream: _profileStream,
                   builder: (context, profileSnapshot) {
                     final UserProfile profile =
                         profileSnapshot.data ?? UserProfile.defaults(uid: '', email: '');
                     return StreamBuilder<List<ExpenseModel>>(
-                      stream: _expenseService.watchExpenses(),
+                      stream: _expensesStream,
                       builder: (context, expenseSnapshot) {
                         final List<ExpenseModel> categoryExpenses = _filterCategoryExpenses(
                           expenseSnapshot.data ?? <ExpenseModel>[],
@@ -313,7 +319,7 @@ class _CategoryDetailPageState extends State<CategoryDetailPage> {
                                 borderRadius: BorderRadius.circular(24),
                                 padding: const EdgeInsets.all(18),
                                 child: StreamBuilder<List<ExpenseModel>>(
-                                  stream: _expenseService.getExpensesByCategory(widget.categoryName),
+                                  stream: _categoryExpensesStream,
                                   builder: (context, receiptSnapshot) {
                                     debugPrint('Selected category: ${widget.categoryName}');
 
@@ -355,138 +361,277 @@ class _CategoryDetailPageState extends State<CategoryDetailPage> {
                                               expense.receiptUrl?.isNotEmpty ?? false,
                                         )
                                         .toList();
+                                    final List<ExpenseModel> manualExpenses = (receiptSnapshot.data ?? <ExpenseModel>[])
+                                        .where(
+                                          (ExpenseModel expense) =>
+                                              expense.receiptUrl?.isNotEmpty != true,
+                                        )
+                                        .toList();
 
-                                    if (visibleReceipts.isEmpty) {
-                                      return Padding(
-                                        padding: const EdgeInsets.symmetric(vertical: 24),
-                                        child: Center(
-                                          child: Text(
-                                            'No receipts available for this category',
-                                            style: TextStyle(
-                                              color: secondaryTextColor,
-                                              fontSize: 13,
-                                            ),
-                                            textAlign: TextAlign.center,
-                                          ),
-                                        ),
-                                      );
-                                    }
-
-                                    return GridView.builder(
-                                      shrinkWrap: true,
-                                      physics: const NeverScrollableScrollPhysics(),
-                                      itemCount: visibleReceipts.length,
-                                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                                        crossAxisCount: 2,
-                                        crossAxisSpacing: 12,
-                                        mainAxisSpacing: 12,
-                                        childAspectRatio: 0.65,
-                                      ),
-                                      itemBuilder: (context, index) {
-                                        final ExpenseModel expense = visibleReceipts[index];
-                                        return Material(
-                                          color: Colors.transparent,
-                                          child: InkWell(
-                                            borderRadius: BorderRadius.circular(18),
-                                            onTap: () {
-                                              Navigator.push(
-                                                context,
-                                                MaterialPageRoute(
-                                                  builder: (_) => TransactionDetailPage(
-                                                    expense: expense,
-                                                  ),
+                                    return Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: <Widget>[
+                                        if (visibleReceipts.isEmpty)
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(vertical: 24),
+                                            child: Center(
+                                              child: Text(
+                                                'No receipts available for this category',
+                                                style: TextStyle(
+                                                  color: secondaryTextColor,
+                                                  fontSize: 13,
                                                 ),
-                                              );
-                                            },
-                                            child: Container(
-                                              decoration: BoxDecoration(
-                                                color: Colors.white.withOpacity(0.04),
-                                                borderRadius: BorderRadius.circular(18),
-                                                border: Border.all(
-                                                  color: Colors.white.withOpacity(0.10),
-                                                ),
+                                                textAlign: TextAlign.center,
                                               ),
-                                              padding: const EdgeInsets.all(10),
-                                              child: Column(
-                                                crossAxisAlignment: CrossAxisAlignment.start,
-                                                children: <Widget>[
-                                                  Expanded(
-                                                    child: ClipRRect(
-                                                      borderRadius: BorderRadius.circular(16),
-                                                      child: Image.network(
-                                                        expense.receiptUrl!,
-                                                        width: double.infinity,
-                                                        fit: BoxFit.cover,
-                                                        loadingBuilder: (context, child, loadingProgress) {
-                                                          if (loadingProgress == null) {
-                                                            return child;
-                                                          }
-                                                          return const Center(
-                                                            child: CircularProgressIndicator(
-                                                              color: AppColors.accent,
-                                                              strokeWidth: 2,
-                                                            ),
-                                                          );
-                                                        },
-                                                        errorBuilder: (context, error, stackTrace) {
-                                                          return Container(
-                                                            color: Colors.white.withOpacity(0.06),
-                                                            alignment: Alignment.center,
-                                                            child: const Icon(
-                                                              Icons.broken_image_outlined,
-                                                              color: Colors.white54,
-                                                            ),
-                                                          );
-                                                        },
+                                            ),
+                                          )
+                                        else
+                                          GridView.builder(
+                                            shrinkWrap: true,
+                                            physics: const NeverScrollableScrollPhysics(),
+                                            itemCount: visibleReceipts.length,
+                                            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                                              crossAxisCount: 2,
+                                              crossAxisSpacing: 12,
+                                              mainAxisSpacing: 12,
+                                              childAspectRatio: 0.65,
+                                            ),
+                                            itemBuilder: (context, index) {
+                                              final ExpenseModel expense = visibleReceipts[index];
+                                              return Material(
+                                                color: Colors.transparent,
+                                                child: InkWell(
+                                                  borderRadius: BorderRadius.circular(18),
+                                                  onTap: () {
+                                                    Navigator.push(
+                                                      context,
+                                                      MaterialPageRoute(
+                                                        builder: (_) => TransactionDetailPage(
+                                                          expense: expense,
+                                                        ),
+                                                      ),
+                                                    );
+                                                  },
+                                                  child: Container(
+                                                    decoration: BoxDecoration(
+                                                      color: Colors.white.withOpacity(0.04),
+                                                      borderRadius: BorderRadius.circular(18),
+                                                      border: Border.all(
+                                                        color: Colors.white.withOpacity(0.10),
                                                       ),
                                                     ),
-                                                  ),
-                                                  const SizedBox(height: 8),
-                                                  Flexible(
+                                                    padding: const EdgeInsets.all(10),
                                                     child: Column(
                                                       crossAxisAlignment: CrossAxisAlignment.start,
-                                                      mainAxisSize: MainAxisSize.min,
                                                       children: <Widget>[
-                                                        Text(
-                                                          expense.merchant,
-                                                          maxLines: 1,
-                                                          overflow: TextOverflow.ellipsis,
-                                                          style: TextStyle(
-                                                            color: textColor,
-                                                            fontSize: 14,
-                                                            fontWeight: FontWeight.w600,
+                                                        Expanded(
+                                                          child: ClipRRect(
+                                                            borderRadius: BorderRadius.circular(16),
+                                                            child: Image.network(
+                                                              expense.receiptUrl!,
+                                                              width: double.infinity,
+                                                              fit: BoxFit.cover,
+                                                              // Gallery tiles do not need full-resolution receipt images.
+                                                              cacheWidth: 480,
+                                                              filterQuality: FilterQuality.low,
+                                                              loadingBuilder: (context, child, loadingProgress) {
+                                                                if (loadingProgress == null) {
+                                                                  return child;
+                                                                }
+                                                                return const Center(
+                                                                  child: CircularProgressIndicator(
+                                                                    color: AppColors.accent,
+                                                                    strokeWidth: 2,
+                                                                  ),
+                                                                );
+                                                              },
+                                                              errorBuilder: (context, error, stackTrace) {
+                                                                return Container(
+                                                                  color: Colors.white.withOpacity(0.06),
+                                                                  alignment: Alignment.center,
+                                                                  child: const Icon(
+                                                                    Icons.broken_image_outlined,
+                                                                    color: Colors.white54,
+                                                                  ),
+                                                                );
+                                                              },
+                                                            ),
                                                           ),
                                                         ),
-                                                        const SizedBox(height: 4),
-                                                        Text(
-                                                          _formatCurrency(profile.currency, expense.amount),
-                                                          maxLines: 1,
-                                                          overflow: TextOverflow.ellipsis,
-                                                          style: const TextStyle(
-                                                            color: AppColors.accent,
-                                                            fontSize: 13,
-                                                            fontWeight: FontWeight.w700,
-                                                          ),
-                                                        ),
-                                                        const SizedBox(height: 4),
-                                                        Text(
-                                                          _formatReceiptDate(expense.date),
-                                                          maxLines: 1,
-                                                          overflow: TextOverflow.ellipsis,
-                                                          style: TextStyle(
-                                                            color: secondaryTextColor,
-                                                            fontSize: 11,
+                                                        const SizedBox(height: 8),
+                                                        Flexible(
+                                                          child: Column(
+                                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                                            mainAxisSize: MainAxisSize.min,
+                                                            children: <Widget>[
+                                                              Text(
+                                                                expense.merchant,
+                                                                maxLines: 1,
+                                                                overflow: TextOverflow.ellipsis,
+                                                                style: TextStyle(
+                                                                  color: textColor,
+                                                                  fontSize: 14,
+                                                                  fontWeight: FontWeight.w600,
+                                                                ),
+                                                              ),
+                                                              const SizedBox(height: 4),
+                                                              Text(
+                                                                _formatCurrency(profile.currency, expense.amount),
+                                                                maxLines: 1,
+                                                                overflow: TextOverflow.ellipsis,
+                                                                style: const TextStyle(
+                                                                  color: AppColors.accent,
+                                                                  fontSize: 13,
+                                                                  fontWeight: FontWeight.w700,
+                                                                ),
+                                                              ),
+                                                              const SizedBox(height: 4),
+                                                              Text(
+                                                                _formatReceiptDate(expense.date),
+                                                                maxLines: 1,
+                                                                overflow: TextOverflow.ellipsis,
+                                                                style: TextStyle(
+                                                                  color: secondaryTextColor,
+                                                                  fontSize: 11,
+                                                                ),
+                                                              ),
+                                                            ],
                                                           ),
                                                         ),
                                                       ],
                                                     ),
                                                   ),
-                                                ],
+                                                ),
+                                              );
+                                            },
+                                          ),
+                                        const SizedBox(height: 18),
+                                        Text(
+                                          'Manual Input Details',
+                                          style: TextStyle(
+                                            color: textColor,
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 12),
+                                        if (manualExpenses.isEmpty)
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(vertical: 20),
+                                            child: Center(
+                                              child: Text(
+                                                'No manual bills added for this category yet.',
+                                                style: TextStyle(
+                                                  color: secondaryTextColor,
+                                                  fontSize: 13,
+                                                ),
+                                                textAlign: TextAlign.center,
                                               ),
                                             ),
+                                          )
+                                        else
+                                          Column(
+                                            children: manualExpenses.map((ExpenseModel expense) {
+                                              return Padding(
+                                                padding: const EdgeInsets.only(bottom: 12),
+                                                child: Material(
+                                                  color: Colors.transparent,
+                                                  child: InkWell(
+                                                    borderRadius: BorderRadius.circular(18),
+                                                    onTap: () {
+                                                      Navigator.push(
+                                                        context,
+                                                        MaterialPageRoute(
+                                                          builder: (_) => TransactionDetailPage(
+                                                            expense: expense,
+                                                          ),
+                                                        ),
+                                                      );
+                                                    },
+                                                    child: Container(
+                                                      width: double.infinity,
+                                                      padding: const EdgeInsets.all(14),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.white.withOpacity(0.04),
+                                                        borderRadius: BorderRadius.circular(18),
+                                                        border: Border.all(
+                                                          color: Colors.white.withOpacity(0.10),
+                                                        ),
+                                                      ),
+                                                      child: Column(
+                                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                                        children: <Widget>[
+                                                          Row(
+                                                            children: <Widget>[
+                                                              Container(
+                                                                width: 42,
+                                                                height: 42,
+                                                                decoration: BoxDecoration(
+                                                                  color: AppColors.accent.withOpacity(0.16),
+                                                                  borderRadius: BorderRadius.circular(14),
+                                                                ),
+                                                                child: const Icon(
+                                                                  Icons.receipt_long_rounded,
+                                                                  color: AppColors.accentSoft,
+                                                                  size: 22,
+                                                                ),
+                                                              ),
+                                                              const SizedBox(width: 12),
+                                                              Expanded(
+                                                                child: Column(
+                                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                                  children: <Widget>[
+                                                                    Text(
+                                                                      expense.merchant,
+                                                                      maxLines: 1,
+                                                                      overflow: TextOverflow.ellipsis,
+                                                                      style: TextStyle(
+                                                                        color: textColor,
+                                                                        fontSize: 15,
+                                                                        fontWeight: FontWeight.w600,
+                                                                      ),
+                                                                    ),
+                                                                    const SizedBox(height: 4),
+                                                                    Text(
+                                                                      _formatReceiptDate(expense.date),
+                                                                      style: TextStyle(
+                                                                        color: secondaryTextColor,
+                                                                        fontSize: 12,
+                                                                      ),
+                                                                    ),
+                                                                  ],
+                                                                ),
+                                                              ),
+                                                              Text(
+                                                                _formatCurrency(profile.currency, expense.amount),
+                                                                style: const TextStyle(
+                                                                  color: AppColors.accent,
+                                                                  fontSize: 16,
+                                                                  fontWeight: FontWeight.w700,
+                                                                ),
+                                                              ),
+                                                            ],
+                                                          ),
+                                                          if (expense.rawText.trim().isNotEmpty) ...<Widget>[
+                                                            const SizedBox(height: 10),
+                                                            Text(
+                                                              expense.rawText,
+                                                              style: TextStyle(
+                                                                color: secondaryTextColor,
+                                                                fontSize: 12.5,
+                                                                height: 1.35,
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              );
+                                            }).toList(),
                                           ),
-                                        );
-                                      },
+                                      ],
                                     );
                                   },
                                 ),

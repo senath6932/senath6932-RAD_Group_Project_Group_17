@@ -21,12 +21,17 @@ class DashboardPage extends StatefulWidget {
 class _DashboardPageState extends State<DashboardPage> {
   final ExpenseService _expenseService = ExpenseService();
   final ProfileService _profileService = ProfileService();
+  late final Stream<UserProfile> _profileStream;
+  late final Stream<List<ExpenseModel>> _expensesStream;
   late final List<int> _years;
   late int _selectedYear;
 
   @override
   void initState() {
     super.initState();
+    _profileStream = _profileService.watchProfile().asBroadcastStream();
+    // One ordered source is enough for both the chart and recent transactions.
+    _expensesStream = _expenseService.watchExpensesNewestFirst().asBroadcastStream();
     final currentYear = DateTime.now().year;
     _years = List<int>.generate(8, (index) => currentYear - 3 + index);
     _selectedYear = currentYear;
@@ -54,7 +59,7 @@ class _DashboardPageState extends State<DashboardPage> {
                 child: Row(
                   children: [
                     StreamBuilder<UserProfile>(
-                      stream: _profileService.watchProfile(),
+                      stream: _profileStream,
                       builder: (context, snapshot) {
                         final profile = snapshot.data ?? UserProfile.defaults(uid: '', email: '');
                         return CircleAvatar(
@@ -79,66 +84,66 @@ class _DashboardPageState extends State<DashboardPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Balance Card
                       StreamBuilder<List<ExpenseModel>>(
-                        stream: _expenseService.watchExpenses(),
+                        stream: _expensesStream,
                         builder: (context, snapshot) {
-                          final total = snapshot.data?.fold(0.0, (s, e) => s + e.amount) ?? 0.0;
+                          final expenses = snapshot.data ?? [];
+                          final yearlyExpenses = expenses.where((expense) => expense.date.year == _selectedYear).toList();
+                          final yearlyTotal = yearlyExpenses.fold(0.0, (sum, expense) => sum + expense.amount);
+
                           return StreamBuilder<UserProfile>(
-                            stream: _profileService.watchProfile(),
+                            stream: _profileStream,
                             builder: (context, profileSnapshot) {
                               final profile = profileSnapshot.data ?? UserProfile.defaults(uid: '', email: '');
                               final currency = profile.currency;
-                              return GlassCard(
-                                padding: const EdgeInsets.all(20),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Total Balance', style: TextStyle(color: secondaryTextColor, fontSize: 14)),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      _formatCurrency(currency, total),
-                                      style: TextStyle(color: textColor, fontSize: 26, fontWeight: FontWeight.bold),
+                              final monthlyData = _getMonthlyExpensesForYear(expenses, _selectedYear);
+
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Text('Analytics',
+                                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: textColor)),
+                                      _YearDropdown(
+                                        selectedYear: _selectedYear,
+                                        years: _years,
+                                        onChanged: (year) => setState(() => _selectedYear = year),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 16),
+                                  GlassCard(
+                                    padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+                                    child: _BarChart(
+                                      monthlyData: monthlyData,
+                                      isDark: isDark,
+                                      selectedYear: _selectedYear,
+                                      currency: currency,
                                     ),
-                                  ],
-                                ),
-                              );
-                            },
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 28),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text('Analytics', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: textColor)),
-                          _YearDropdown(
-                            selectedYear: _selectedYear,
-                            years: _years,
-                            onChanged: (year) => setState(() => _selectedYear = year),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      StreamBuilder<UserProfile>(
-                        stream: _profileService.watchProfile(),
-                        builder: (context, profileSnapshot) {
-                          final profile = profileSnapshot.data ?? UserProfile.defaults(uid: '', email: '');
-                          return StreamBuilder<List<ExpenseModel>>(
-                            stream: _expenseService.watchExpenses(),
-                            builder: (context, snapshot) {
-                              final monthlyData = _getMonthlyExpensesForYear(
-                                snapshot.data ?? [],
-                                _selectedYear,
-                              );
-                              return GlassCard(
-                                padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
-                                child: _BarChart(
-                                  monthlyData: monthlyData,
-                                  isDark: isDark,
-                                  selectedYear: _selectedYear,
-                                  currency: profile.currency,
-                                ),
+                                  ),
+                                  const SizedBox(height: 28),
+                                  GlassCard(
+                                    padding: const EdgeInsets.all(20),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('Total Balance',
+                                            style: TextStyle(color: secondaryTextColor, fontSize: 14)),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          _formatCurrency(currency, yearlyTotal),
+                                          style: TextStyle(
+                                            color: textColor,
+                                            fontSize: 26,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               );
                             },
                           );
@@ -148,11 +153,11 @@ class _DashboardPageState extends State<DashboardPage> {
                       Text('Transactions', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: textColor)),
                       const SizedBox(height: 12),
                       StreamBuilder<List<ExpenseModel>>(
-                        stream: _expenseService.watchExpensesNewestFirst(),
+                        stream: _expensesStream,
                         builder: (context, snapshot) {
                           final expenses = snapshot.data ?? [];
                           return StreamBuilder<UserProfile>(
-                            stream: _profileService.watchProfile(),
+                            stream: _profileStream,
                             builder: (context, profileSnapshot) {
                               final profile = profileSnapshot.data ?? UserProfile.defaults(uid: '', email: '');
                               if (expenses.isEmpty) {
@@ -357,48 +362,64 @@ class _BarChart extends StatelessWidget {
               ),
             ),
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: List.generate(monthlyData.length, (i) {
-                final value = monthlyData[i];
-                final normalizedHeight = maxValue == 0 ? 0.0 : (value / maxValue) * 140;
-                final height = value == 0 ? 4.0 : normalizedHeight.clamp(12.0, 140.0);
-                final isActive = i == currentMonthIndex && monthlyData.isNotEmpty;
-                return Column(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    if (value > 0)
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 4),
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: isDark ? Colors.white.withOpacity(0.2) : Colors.black.withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(4),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: List.generate(monthlyData.length, (i) {
+                  final value = monthlyData[i];
+                  final normalizedHeight = maxValue == 0 ? 0.0 : (value / maxValue) * 140;
+                  final height = value == 0 ? 4.0 : normalizedHeight.clamp(12.0, 140.0);
+                  final isActive = i == currentMonthIndex && monthlyData.isNotEmpty;
+
+                  return Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        if (value > 0)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: isDark ? Colors.white.withOpacity(0.2) : Colors.black.withOpacity(0.1),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  '$currency${value.toStringAsFixed(0)}',
+                                  style: TextStyle(color: labelColor, fontSize: 10),
+                                ),
+                              ),
+                            ),
+                          ),
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 220),
+                          width: 16,
+                          height: height,
+                          decoration: BoxDecoration(
+                            color: value == 0
+                                ? AppColors.panelSoft.withOpacity(0.45)
+                                : isActive
+                                    ? AppColors.accent
+                                    : AppColors.panelSoft,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
                         ),
-                        child: Text(
-                          '$currency${value.toStringAsFixed(0)}',
-                          style: TextStyle(color: labelColor, fontSize: 10),
+                        const SizedBox(height: 8),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            monthLabels[i],
+                            style: TextStyle(fontSize: 10, color: labelColor),
+                          ),
                         ),
-                      ),
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 220),
-                      width: 16,
-                      height: height,
-                      decoration: BoxDecoration(
-                        color: value == 0
-                            ? AppColors.panelSoft.withOpacity(0.45)
-                            : isActive
-                                ? AppColors.accent
-                                : AppColors.panelSoft,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
+                      ],
                     ),
-                    const SizedBox(height: 8),
-                    Text(monthLabels[i], style: TextStyle(fontSize: 10, color: labelColor)),
-                  ],
-                );
-              }),
+                  );
+                }),
+              ),
             ),
           ),
         ],

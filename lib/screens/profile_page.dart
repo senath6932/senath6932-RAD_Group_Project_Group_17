@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -26,6 +25,8 @@ class ProfilePage extends StatefulWidget {
 class _ProfilePageState extends State<ProfilePage> {
   final ProfileService _profileService = ProfileService();
   final ExpenseService _expenseService = ExpenseService();
+  late final Stream<UserProfile> _profileStream;
+  late final Stream<List<ExpenseModel>> _expensesStream;
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _budgetController = TextEditingController();
   final TextEditingController _currencyController = TextEditingController();
@@ -55,6 +56,13 @@ class _ProfilePageState extends State<ProfilePage> {
     {'code': 'AUD', 'name': 'Australian Dollar', 'flag': '🇦🇺'},
     {'code': 'INR', 'name': 'Indian Rupee', 'flag': '🇮🇳'},
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _profileStream = _profileService.watchProfile().asBroadcastStream();
+    _expensesStream = _expenseService.watchExpenses().asBroadcastStream();
+  }
 
   @override
   void dispose() {
@@ -284,7 +292,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.all(20),
                   child: StreamBuilder<UserProfile>(
-                    stream: _profileService.watchProfile(),
+                    stream: _profileStream,
                     builder: (context, profileSnap) {
                       if (profileSnap.hasError) {
                         return Center(child: Text('Error: ${profileSnap.error}', style: const TextStyle(color: Colors.white)));
@@ -434,7 +442,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           const SizedBox(height: 20),
                           // Spending stats
                           StreamBuilder<List<ExpenseModel>>(
-                            stream: _expenseService.watchExpenses(),
+                            stream: _expensesStream,
                             builder: (context, snap) {
                               final expenses = snap.data ?? [];
                               final totalReceipts = expenses.length;

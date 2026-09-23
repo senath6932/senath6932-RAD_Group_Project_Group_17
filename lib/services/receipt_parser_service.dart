@@ -56,6 +56,30 @@ class ReceiptParserService {
       return 'Food';
     }
 
+    if (lower.contains('asb') ||
+        lower.contains('glamour') ||
+        lower.contains('thilakawardhana') ||
+        lower.contains('nolimit') ||
+        lower.contains('molly') ||
+        lower.contains('fashion bug') ||
+        lower.contains('odel') ||
+        lower.contains('hameedia') ||
+        lower.contains('house of fashion') ||
+        lower.contains('cool planet') ||
+        lower.contains('apparel') ||
+        lower.contains('clothing') ||
+        lower.contains('garments') ||
+        lower.contains('boutique') ||
+        lower.contains('fashion') ||
+        lower.contains('textiles') ||
+        lower.contains('mens wear') ||
+        lower.contains('ladies wear') ||
+        lower.contains('kids wear') ||
+        lower.contains('footwear') ||
+        lower.contains('shoes')) {
+      return 'Shopping';
+    }
+
     if (lower.contains('uber') ||
         lower.contains('taxi') ||
         lower.contains('bus')) {

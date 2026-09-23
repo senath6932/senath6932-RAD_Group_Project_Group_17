@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
@@ -20,30 +18,27 @@ class GlassCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final BorderRadius radius = borderRadius ?? BorderRadius.circular(16);
+
+    // Per-item backdrop blurs are very expensive while ListViews are scrolling.
+    // This translucent surface preserves the design without re-rasterizing the
+    // background for every card on every frame.
     return Container(
       margin: margin,
-      child: ClipRRect(
-        borderRadius: borderRadius ?? BorderRadius.circular(16),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-          child: Container(
-            padding: padding,
-            decoration: BoxDecoration(
-              color: Colors.black.withOpacity(0.22),
-              borderRadius: borderRadius ?? BorderRadius.circular(16),
-              border: Border.all(color: Colors.white.withOpacity(0.16)),
-              boxShadow: const <BoxShadow>[
-                BoxShadow(
-                  color: Colors.black26,
-                  blurRadius: 32,
-                  offset: Offset(0, 8),
-                ),
-              ],
-            ),
-            child: child,
+      padding: padding,
+      decoration: BoxDecoration(
+        color: Colors.black.withOpacity(0.32),
+        borderRadius: radius,
+        border: Border.all(color: Colors.white.withOpacity(0.16)),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Colors.black26,
+            blurRadius: 16,
+            offset: Offset(0, 6),
           ),
-        ),
+        ],
       ),
+      child: child,
     );
   }
 }

@@ -21,6 +21,15 @@ class ReceiptHistoryPage extends StatefulWidget {
 class _ReceiptHistoryPageState extends State<ReceiptHistoryPage> {
   final ExpenseService _expenseService = ExpenseService();
   final ProfileService _profileService = ProfileService();
+  late final Stream<UserProfile> _profileStream;
+  late final Stream<List<ExpenseModel>> _expensesStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _profileStream = _profileService.watchProfile().asBroadcastStream();
+    _expensesStream = _expenseService.watchExpensesNewestFirst().asBroadcastStream();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -52,11 +61,11 @@ class _ReceiptHistoryPageState extends State<ReceiptHistoryPage> {
               const SizedBox(height: 8),
               Expanded(
                 child: StreamBuilder<UserProfile>(
-                  stream: _profileService.watchProfile(),
+                  stream: _profileStream,
                   builder: (context, profileSnap) {
                     final currency = profileSnap.data?.currency ?? UserProfile.defaultCurrency;
                     return StreamBuilder<List<ExpenseModel>>(
-                      stream: _expenseService.watchExpensesNewestFirst(),
+                      stream: _expensesStream,
                       builder: (context, snap) {
                         if (snap.hasError) {
                           return Center(
