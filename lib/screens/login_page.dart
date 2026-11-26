@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/services.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import '../services/auth_service.dart';
 import '../services/profile_service.dart';
 import '../theme/app_colors.dart';
@@ -20,6 +23,7 @@ class _LoginPageState extends State<LoginPage> {
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   bool _isLoading = false;
+  final GoogleSignIn _googleSignIn = GoogleSignIn();
 
   @override
   void dispose() {
@@ -45,6 +49,84 @@ class _LoginPageState extends State<LoginPage> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), backgroundColor: Colors.redAccent));
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()), backgroundColor: Colors.redAccent));
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _signInWithGoogle(BuildContext context) async {
+    if (_isLoading) return;
+    setState(() => _isLoading = true);
+
+    try {
+      // Clear any previously selected Google account so the chooser is fresh.
+      await _googleSignIn.signOut();
+      final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
+      if (googleUser == null) return; // The user cancelled the account picker.
+
+      final GoogleSignInAuthentication googleAuth =
+          await googleUser.authentication;
+      final OAuthCredential credential = GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+      final UserCredential result =
+          await FirebaseAuth.instance.signInWithCredential(credential);
+      final User? user = result.user;
+      if (user == null) throw StateError('Google sign-in did not return a user.');
+
+      final DocumentReference<Map<String, dynamic>> userDoc =
+          FirebaseFirestore.instance.collection('users').doc(user.uid);
+      final DocumentSnapshot<Map<String, dynamic>> snapshot =
+          await userDoc.get();
+
+      if (!snapshot.exists) {
+        await userDoc.set(<String, dynamic>{
+          'uid': user.uid,
+          'name': user.displayName ?? googleUser.displayName ?? '',
+          'email': user.email ?? googleUser.email,
+          'photoUrl': user.photoURL ?? googleUser.photoUrl ?? '',
+          'createdAt': DateTime.now().toIso8601String(),
+        });
+      }
+
+      await ProfileService().getOrCreateProfile(
+        displayName: user.displayName ?? googleUser.displayName ?? '',
+      );
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const DashboardPage()),
+      );
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      final String message = switch (e.code) {
+        'account-exists-with-different-credential' =>
+          'An account already exists with a different sign-in method.',
+        'network-request-failed' => 'Check your internet connection and try again.',
+        _ => e.message ?? 'Google sign-in failed. Please try again.',
+      };
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message), backgroundColor: Colors.redAccent),
+      );
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      final bool isConfigurationError =
+          e.code == 'sign_in_failed' && (e.message?.contains('ApiException: 10') ?? false);
+      final String message = isConfigurationError
+          ? 'Google Sign-In is not configured for this Android app. Add its package name and SHA-1 in Firebase, enable Google sign-in, then replace google-services.json.'
+          : 'Google sign-in failed: ${e.message ?? e.code}';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message), backgroundColor: Colors.redAccent),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Google sign-in failed: $e'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -96,6 +178,36 @@ class _LoginPageState extends State<LoginPage> {
                       onPressed: _handleSignIn,
                       isLoading: _isLoading,
                       child: const Text('SIGN IN', style: TextStyle(fontWeight: FontWeight.w600)),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: _isLoading ? null : () => _signInWithGoogle(context),
+                      icon: const Text(
+                        'G',
+                        style: TextStyle(
+                          color: Color(0xFF4285F4),
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      label: _isLoading
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text('Continue with Google'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: BorderSide(color: Colors.white.withValues(alpha: 0.55)),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 16),
                     Center(

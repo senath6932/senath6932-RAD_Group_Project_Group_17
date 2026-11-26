@@ -31,7 +31,9 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
   void initState() {
     super.initState();
     _profileStream = _profileService.watchProfile().asBroadcastStream();
-    _expensesStream = _expenseService.watchExpenses().asBroadcastStream();
+    _expensesStream = _expenseService
+        .watchExpensesNewestFirst()
+        .asBroadcastStream();
   }
 
   @override
@@ -111,10 +113,18 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
                                   );
                                 }
 
-                                final List<ExpenseModel> expenses =
-                                    snapshot.data!;
+                                final int selectedYear = DateTime.now().year;
+                                final List<ExpenseModel> expenses = snapshot
+                                    .data!
+                                    .where(
+                                      (ExpenseModel expense) =>
+                                          expense.date.year == selectedYear,
+                                    )
+                                    .toList();
                                 final _AnalyticsSummary summary =
                                     _buildAnalyticsSummary(expenses);
+                                final List<ExpenseModel> allExpenses =
+                                    snapshot.data!;
 
                                 return SingleChildScrollView(
                                   padding: const EdgeInsets.fromLTRB(
@@ -165,7 +175,7 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
                                       ),
                                       const SizedBox(height: 20),
                                       Text(
-                                        'Last 6 Months',
+                                        'Category Breakdown',
                                         style: TextStyle(
                                           color: textColor,
                                           fontSize: 18,
@@ -174,16 +184,31 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
                                       ),
                                       const SizedBox(height: 12),
                                       GlassCard(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 18,
-                                        ),
-                                        child: _AnalyticsBarChart(
-                                          monthlyData: summary.monthlyData,
-                                          textColor: textColor,
+                                        padding: const EdgeInsets.all(18),
+                                        child: _CategoryBreakdownChart(
+                                          expenses: expenses,
+                                          totalSpent: summary.totalSpent,
+                                          currency: currency,
                                           secondaryTextColor:
                                               secondaryTextColor,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 20),
+                                      Text(
+                                        'Spending Comparison',
+                                        style: TextStyle(
+                                          color: textColor,
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 12),
+                                      GlassCard(
+                                        padding: const EdgeInsets.all(18),
+                                        child: _SpendingComparison(
+                                          expenses: allExpenses,
                                           currency: currency,
+                                          secondaryTextColor: secondaryTextColor,
                                         ),
                                       ),
                                       const SizedBox(height: 20),
@@ -915,6 +940,162 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
   }
 }
 
+class _SpendingComparison extends StatefulWidget {
+  const _SpendingComparison({
+    required this.expenses,
+    required this.currency,
+    required this.secondaryTextColor,
+  });
+
+  final List<ExpenseModel> expenses;
+  final String currency;
+  final Color secondaryTextColor;
+
+  @override
+  State<_SpendingComparison> createState() => _SpendingComparisonState();
+}
+
+class _SpendingComparisonState extends State<_SpendingComparison> {
+  static const List<String> _monthNames = <String>[
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
+  ];
+
+  late int _firstMonth;
+  late int _firstYear;
+  late int _secondMonth;
+  late int _secondYear;
+
+  @override
+  void initState() {
+    super.initState();
+    final DateTime now = DateTime.now();
+    final DateTime previous = DateTime(now.year, now.month - 1);
+    _firstMonth = previous.month;
+    _firstYear = previous.year;
+    _secondMonth = now.month;
+    _secondYear = now.year;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Map<String, double> firstTotals = <String, double>{};
+    final Map<String, double> secondTotals = <String, double>{};
+
+    for (final ExpenseModel expense in widget.expenses) {
+      final DateTime date = expense.date.toLocal();
+      final String category = expense.category.trim().isEmpty
+          ? 'Other'
+          : expense.category.trim();
+      if (date.year == _firstYear && date.month == _firstMonth) {
+        firstTotals[category] = (firstTotals[category] ?? 0) + expense.amount;
+      } else if (date.year == _secondYear && date.month == _secondMonth) {
+        secondTotals[category] = (secondTotals[category] ?? 0) + expense.amount;
+      }
+    }
+
+    final List<String> categories = <String>{
+      ...firstTotals.keys,
+      ...secondTotals.keys,
+    }.toList()
+      ..sort((String a, String b) =>
+          ((firstTotals[b] ?? 0) + (secondTotals[b] ?? 0)).compareTo(
+            (firstTotals[a] ?? 0) + (secondTotals[a] ?? 0),
+          ));
+
+    final int currentYear = DateTime.now().year;
+    final Set<int> yearSet = <int>{
+      for (int year = currentYear - 20; year <= currentYear + 5; year++) year,
+      _firstYear,
+      _secondYear,
+    };
+    for (final ExpenseModel expense in widget.expenses) {
+      yearSet.add(expense.date.toLocal().year);
+    }
+    final List<int> years = yearSet.toList()..sort();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Expanded(child: _buildMonthPicker('First month', _firstMonth, _firstYear, years, (int month, int year) {
+              setState(() { _firstMonth = month; _firstYear = year; });
+            })),
+            const SizedBox(width: 12),
+            Expanded(child: _buildMonthPicker('Second month', _secondMonth, _secondYear, years, (int month, int year) {
+              setState(() { _secondMonth = month; _secondYear = year; });
+            })),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: <Widget>[
+            const Expanded(child: Text('Category', style: TextStyle(color: Colors.white70, fontSize: 12))),
+            Expanded(child: Text('${_monthNames[_firstMonth - 1]} $_firstYear', textAlign: TextAlign.right, style: TextStyle(color: widget.secondaryTextColor, fontSize: 11))),
+            const SizedBox(width: 10),
+            Expanded(child: Text('${_monthNames[_secondMonth - 1]} $_secondYear', textAlign: TextAlign.right, style: TextStyle(color: widget.secondaryTextColor, fontSize: 11))),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (categories.isEmpty)
+          Text('No spending recorded for either selected month.', style: TextStyle(color: widget.secondaryTextColor))
+        else
+          ...categories.map((String category) => Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(child: Text(category, style: const TextStyle(color: Colors.white, fontSize: 13))),
+                    Expanded(child: Text(_formatAmount(firstTotals[category] ?? 0), textAlign: TextAlign.right, style: TextStyle(color: widget.secondaryTextColor, fontSize: 12))),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(_formatAmount(secondTotals[category] ?? 0), textAlign: TextAlign.right, style: const TextStyle(color: AppColors.accentSoft, fontSize: 12, fontWeight: FontWeight.w600))),
+                  ],
+                ),
+              )),
+      ],
+    );
+  }
+
+  Widget _buildMonthPicker(String label, int month, int year, List<int> years,
+      void Function(int month, int year) onChanged) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(label, style: TextStyle(color: widget.secondaryTextColor, fontSize: 12)),
+        const SizedBox(height: 6),
+        DropdownButton<int>(
+          value: month,
+          isExpanded: true,
+          underline: const SizedBox.shrink(),
+          dropdownColor: const Color(0xFF24343D),
+          style: const TextStyle(color: Colors.white, fontSize: 13),
+          items: List<DropdownMenuItem<int>>.generate(12, (int index) => DropdownMenuItem<int>(
+                value: index + 1,
+                child: Text(_monthNames[index], overflow: TextOverflow.ellipsis),
+              )),
+          onChanged: (int? value) {
+            if (value != null) onChanged(value, year);
+          },
+        ),
+        DropdownButton<int>(
+          value: year,
+          isExpanded: true,
+          underline: const SizedBox.shrink(),
+          dropdownColor: const Color(0xFF24343D),
+          style: const TextStyle(color: Colors.white, fontSize: 13),
+          items: years.map((int value) => DropdownMenuItem<int>(value: value, child: Text('$value'))).toList(),
+          onChanged: (int? value) {
+            if (value != null) onChanged(month, value);
+          },
+        ),
+      ],
+    );
+  }
+
+  String _formatAmount(double value) =>
+      '${widget.currency} ${value.toStringAsFixed(2)}';
+}
+
 class _AnalyticsStatTile extends StatelessWidget {
   const _AnalyticsStatTile({required this.label, required this.value});
 
@@ -1030,6 +1211,159 @@ class _InsightRow extends StatelessWidget {
       ],
     );
   }
+}
+
+class _CategoryBreakdownChart extends StatelessWidget {
+  const _CategoryBreakdownChart({
+    required this.expenses,
+    required this.totalSpent,
+    required this.currency,
+    required this.secondaryTextColor,
+  });
+
+  final List<ExpenseModel> expenses;
+  final double totalSpent;
+  final String currency;
+  final Color secondaryTextColor;
+
+  static const List<Color> _colors = <Color>[
+    AppColors.accent,
+    Color(0xFF8B7CFF),
+    Color(0xFFFFB86B),
+    Color(0xFF54D6C5),
+    Color(0xFFFF7C9B),
+    Color(0xFF78A9FF),
+    Color(0xFFD6A5FF),
+    Color(0xFFB7D96C),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final Map<String, double> totals = <String, double>{};
+    for (final ExpenseModel expense in expenses) {
+      final String category = expense.category.trim().isEmpty
+          ? 'Other'
+          : expense.category.trim();
+      totals[category] = (totals[category] ?? 0) + expense.amount;
+    }
+    final List<MapEntry<String, double>> categories = totals.entries.toList()
+      ..sort((MapEntry<String, double> a, MapEntry<String, double> b) =>
+          b.value.compareTo(a.value));
+
+    return Column(
+      children: <Widget>[
+        SizedBox(
+          width: 220,
+          height: 220,
+          child: Stack(
+            alignment: Alignment.center,
+            children: <Widget>[
+              CustomPaint(
+                size: const Size(220, 220),
+                painter: _CategoryDonutPainter(
+                  values: categories.map((MapEntry<String, double> e) => e.value).toList(),
+                  colors: _colors,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 34),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      'Total Spend',
+                      style: TextStyle(color: secondaryTextColor, fontSize: 12),
+                    ),
+                    const SizedBox(height: 5),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '$currency ${totalSpent.toStringAsFixed(2)}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (categories.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text('No expense data yet', style: TextStyle(color: secondaryTextColor)),
+          )
+        else ...<Widget>[
+          const SizedBox(height: 18),
+          ...List<Widget>.generate(categories.length, (int index) {
+            final MapEntry<String, double> entry = categories[index];
+            final double percentage = totalSpent <= 0 ? 0 : entry.value / totalSpent * 100;
+            return Padding(
+              padding: EdgeInsets.only(bottom: index == categories.length - 1 ? 0 : 12),
+              child: Row(
+                children: <Widget>[
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: _colors[index % _colors.length],
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(entry.key, style: const TextStyle(color: Colors.white, fontSize: 13)),
+                  ),
+                  Text('${percentage.toStringAsFixed(1)}%', style: TextStyle(color: secondaryTextColor, fontSize: 13, fontWeight: FontWeight.w600)),
+                ],
+              ),
+            );
+          }),
+        ],
+      ],
+    );
+  }
+}
+
+class _CategoryDonutPainter extends CustomPainter {
+  const _CategoryDonutPainter({required this.values, required this.colors});
+
+  final List<double> values;
+  final List<Color> colors;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const double strokeWidth = 22;
+    final Rect rect = Rect.fromCircle(
+      center: size.center(Offset.zero),
+      radius: (math.min(size.width, size.height) - strokeWidth) / 2,
+    );
+    final Paint paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.butt;
+    final double total = values.fold<double>(0, (double sum, double value) => sum + value);
+    if (total <= 0) {
+      paint.color = Colors.white.withValues(alpha: 0.12);
+      canvas.drawArc(rect, 0, math.pi * 2, false, paint);
+      return;
+    }
+    double startAngle = -math.pi / 2;
+    for (int index = 0; index < values.length; index++) {
+      final double sweep = values[index] / total * math.pi * 2;
+      paint.color = colors[index % colors.length];
+      canvas.drawArc(rect, startAngle, sweep, false, paint);
+      startAngle += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_CategoryDonutPainter oldDelegate) =>
+      oldDelegate.values != values || oldDelegate.colors != colors;
 }
 
 class _AnalyticsBarChart extends StatelessWidget {
