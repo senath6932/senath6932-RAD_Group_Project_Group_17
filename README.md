@@ -51,7 +51,7 @@ The project is built around three main parts:
 Manage account details, preferred currency, and profile information.
 
 <p align="center">
-  <img src="images/screenshots/profile-screen.png" alt="Spendly profile screen" width="300">
+  <img src="profile-screen.png" alt="Spendly profile screen" width="300">
 </p>
 
 ### Expense Categories
@@ -59,7 +59,7 @@ Manage account details, preferred currency, and profile information.
 Browse expense categories such as groceries, food and dining, transportation, shopping, utilities, entertainment, healthcare, education, travel, and other.
 
 <p align="center">
-  <img src="images/screenshots/categories-screen.png" alt="Spendly categories screen" width="300">
+  <img src="categories-screen.png" alt="Spendly categories screen" width="300">
 </p>
 
 ### Receipt Scanning
@@ -67,7 +67,7 @@ Browse expense categories such as groceries, food and dining, transportation, sh
 Capture a receipt and review the extracted shop name, category, date, and total amount.
 
 <p align="center">
-  <img src="images/screenshots/receipt-scanning-screen.png" alt="Spendly receipt scanning screen" width="300">
+  <img src="receipt-scanning-screen.png" alt="Spendly receipt scanning screen" width="300">
 </p>
 
 ## 🧰 Technology Stack
